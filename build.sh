@@ -13,14 +13,14 @@ build="$PWD/build"
 key="${APK_KEYSTORE:-$build/diary.jks}"
 password="${APK_KEYSTORE_PASSWORD:-android}"
 
-mkdir -p "$build/classes" "$build/dex"
+mkdir -p "$build/classes" "$build/dex" "$build/generated"
 rm -f "$build/unsigned.apk" "$build/aligned.apk" "$build/diary.apk" "$build/diary.apk.idsig"
 
 "$tools/aapt2" compile --dir res -o "$build/resources.zip"
-"$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml \
+"$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml --java "$build/generated" \
     -o "$build/unsigned.apk" "$build/resources.zip"
 javac --release 8 -encoding UTF-8 -classpath "$platform" -d "$build/classes" \
-    src/ru/local/fooddiary/*.java
+    src/ru/local/fooddiary/*.java "$build"/generated/ru/local/fooddiary/R.java
 "$tools/d8" --min-api 26 --lib "$platform" --output "$build/dex" \
     "$build"/classes/ru/local/fooddiary/*.class
 (cd "$build/dex" && zip -q "$build/unsigned.apk" classes.dex)

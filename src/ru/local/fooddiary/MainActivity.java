@@ -16,6 +16,8 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -27,16 +29,20 @@ import org.json.JSONObject;
 
 import java.text.NumberFormat;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Locale;
 
 public final class MainActivity extends Activity {
-    private static final int PAPER = Color.rgb(246, 247, 241);
-    private static final int INK = Color.rgb(26, 48, 41);
-    private static final int MUTED = Color.rgb(81, 103, 93);
-    private static final int GREEN = Color.rgb(36, 87, 70);
-    private static final int PALE = Color.rgb(231, 240, 218);
+    private static final int PAPER = 0xff0b0c2a;
+    private static final int NAVY = 0xff070720;
+    private static final int PANEL = 0xff1d1e39;
+    private static final int BORDER = 0xff3a3b57;
+    private static final int INK = 0xfffaf8ff;
+    private static final int MUTED = 0xffc5c3d4;
+    private static final int ACCENT = 0xffdd0f62;
+    private static final int PINK_TEXT = 0xffff8cbb;
     private static final int WHITE = Color.WHITE;
     private static final Locale RU = new Locale("ru", "RU");
     private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("d MMMM uuuu", RU);
@@ -80,7 +86,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void saveEntries() {
+    private void saveEntries(LocalDate addedOn) {
         JSONArray array = new JSONArray();
         try {
             for (Diary.Entry entry : entries) {
@@ -96,7 +102,16 @@ public final class MainActivity extends Activity {
         } catch (JSONException error) {
             throw new IllegalStateException(error);
         }
-        prefs.edit().putString("entries", array.toString()).apply();
+        SharedPreferences.Editor editor = prefs.edit().putString("entries", array.toString());
+        LocalDateTime now = LocalDateTime.now();
+        LocalDate today = now.toLocalDate();
+        Diary.Summary summary = Diary.summarize(entries, today, 0);
+        DailyGoals goals = goals();
+        if (!goals.achieved(summary)) editor.remove("evening_saved_on");
+        else if (today.equals(addedOn) && goals.qualifiesOnSave(summary, today, now)) {
+            editor.putString("evening_saved_on", today.toString());
+        }
+        editor.apply();
     }
 
     private int dp(float value) {
@@ -115,10 +130,19 @@ public final class MainActivity extends Activity {
         return layout;
     }
 
-    private GradientDrawable background(int color, int radius) {
+    private GradientDrawable panel(int color) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(color);
-        shape.setCornerRadius(dp(radius));
+        shape.setStroke(dp(1), BORDER);
+        return shape;
+    }
+
+    private GradientDrawable buttonBackground(int fill) {
+        int top = fill == ACCENT ? 0xffc71060 : 0xff30314f;
+        int bottom = fill == ACCENT ? 0xffa00948 : fill;
+        GradientDrawable shape = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{top, bottom});
+        shape.setStroke(dp(1), fill == ACCENT ? ACCENT : BORDER);
         return shape;
     }
 
@@ -141,8 +165,8 @@ public final class MainActivity extends Activity {
         view.setGravity(Gravity.CENTER);
         view.setMinHeight(dp(48));
         view.setPadding(dp(10), dp(6), dp(10), dp(6));
-        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x27000000),
-                background(fill, 14), null));
+        view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x30ffffff),
+                buttonBackground(fill), null));
         view.setOnClickListener(v -> listener.run());
         view.setFocusable(true);
         view.setAccessibilityDelegate(new View.AccessibilityDelegate() {
@@ -167,7 +191,7 @@ public final class MainActivity extends Activity {
     private LinearLayout card(LinearLayout parent, int fill) {
         LinearLayout card = column();
         card.setPadding(dp(16), dp(15), dp(16), dp(15));
-        card.setBackground(background(fill, 20));
+        card.setBackground(panel(fill));
         parent.addView(card, new LinearLayout.LayoutParams(-1, -2));
         return card;
     }
@@ -197,9 +221,8 @@ public final class MainActivity extends Activity {
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(PAPER);
-        scroll.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        getWindow().setStatusBarColor(PAPER);
-        getWindow().setNavigationBarColor(PAPER);
+        getWindow().setStatusBarColor(NAVY);
+        getWindow().setNavigationBarColor(NAVY);
         scroll.setOnApplyWindowInsetsListener((view, insets) -> {
             if (android.os.Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -208,13 +231,19 @@ public final class MainActivity extends Activity {
             return insets;
         });
         content = column();
-        content.setPadding(dp(18), dp(14), dp(18), dp(22));
+        content.setPadding(dp(12), dp(12), dp(12), dp(20));
         scroll.addView(content);
         setContentView(scroll);
 
         LinearLayout header = row();
-        weight(header, label("Дневник КБЖУ", 26, INK, true), 8);
-        header.addView(action("Профиль", WHITE, GREEN, this::showProfile));
+        header.setBackgroundColor(NAVY);
+        header.setPadding(dp(10), 0, 0, 0);
+        TextView title = label("Дневник КБЖУ", 24, INK, true);
+        android.text.SpannableString logo = new android.text.SpannableString("Дневник КБЖУ");
+        logo.setSpan(new android.text.style.ForegroundColorSpan(PINK_TEXT), 8, logo.length(), 0);
+        title.setText(logo);
+        weight(header, title, 8);
+        header.addView(action("Профиль", PANEL, INK, this::showProfile));
         content.addView(header);
         space(content, 16);
 
@@ -222,27 +251,27 @@ public final class MainActivity extends Activity {
         String[] periods = {"День", "Неделя", "Месяц"};
         for (int i = 0; i < periods.length; i++) {
             final int choice = i;
-            TextView tab = action(periods[i], period == i ? GREEN : WHITE,
-                    period == i ? WHITE : GREEN, () -> {
+            TextView tab = action(periods[i], period == i ? ACCENT : PANEL,
+                    WHITE, () -> {
                         period = choice;
                         showDiary();
                     });
             tab.setSelected(period == i);
-            weight(tabs, tab, i == 2 ? 0 : 6);
+            weight(tabs, tab, i == 2 ? 0 : 2);
         }
         content.addView(tabs);
         space(content, 8);
         LinearLayout calendar = row();
         for (int direction : new int[]{-1, 0, 1}) {
             if (direction == 0) {
-                TextView date = action(range(), PAPER, INK, () -> pickDate(day, picked -> {
+                TextView date = action(range(), PANEL, INK, () -> pickDate(day, picked -> {
                     day = picked;
                     showDiary();
                 }));
                 date.setContentDescription("Выбрать дату. " + range());
                 weight(calendar, date, 0);
             } else {
-                TextView arrow = action(direction < 0 ? "‹" : "›", WHITE, GREEN, () -> {
+                TextView arrow = action(direction < 0 ? "‹" : "›", PANEL, INK, () -> {
                     day = Diary.shift(day, period, direction);
                     showDiary();
                 });
@@ -255,19 +284,25 @@ public final class MainActivity extends Activity {
         space(content, 12);
         showSummary(summary);
         space(content, 14);
-        content.addView(action("+ Добавить еду", GREEN, WHITE, () -> showEntry(null)));
+        content.addView(action("+ Добавить еду", ACCENT, WHITE, () -> showEntry(null)));
         space(content, 18);
-        content.addView(label("Записи", 21, INK, true));
-        space(content, 8);
+        section(content, "ЗАПИСИ");
+        LinearLayout list = column();
+        list.setBackground(panel(PANEL));
+        content.addView(list);
         if (summary.entries.isEmpty()) {
-            card(content, WHITE).addView(label("За этот период записей пока нет.", 15, MUTED, false));
+            card(list, PANEL).addView(label("За этот период записей пока нет.", 15, MUTED, false));
         }
         for (Diary.Entry entry : summary.entries) {
-            LinearLayout item = card(content, WHITE);
-            LinearLayout title = row();
-            weight(title, label(entry.name, 17, INK, true), 6);
-            title.addView(label(number(entry.calories) + " ккал", 15, GREEN, true));
-            item.addView(title);
+            if (list.getChildCount() != 0) divider(list);
+            LinearLayout item = column();
+            item.setPadding(dp(12), dp(12), dp(12), dp(12));
+            if (list.getChildCount() % 4 == 2) item.setBackgroundColor(0xff171832);
+            list.addView(item);
+            LinearLayout itemTitle = row();
+            weight(itemTitle, label(entry.name, 17, INK, true), 6);
+            itemTitle.addView(label(number(entry.calories) + " ккал", 15, PINK_TEXT, true));
+            item.addView(itemTitle);
             space(item, 4);
             String macros = "Б " + number(entry.protein) + " г   Ж " + number(entry.fat)
                     + " г   У " + number(entry.carbs) + " г";
@@ -275,29 +310,36 @@ public final class MainActivity extends Activity {
                     14, MUTED, false));
             item.setOnClickListener(v -> showEntry(entry));
             item.setFocusable(true);
-            space(content, 8);
         }
     }
 
     private void showSummary(Diary.Summary summary) {
-        LinearLayout totals = card(content, GREEN);
-        totals.addView(label("Потребление", 15, PALE, true));
-        totals.addView(label(number(summary.calories) + " ккал", 36, WHITE, true));
-        space(totals, 8);
+        DailyGoals goals = goals();
+        DailyGoals.Illustration art = period == 0
+                ? goals.illustration(summary, day, LocalDateTime.now(),
+                        day.toString().equals(prefs.getString("evening_saved_on", "")))
+                : DailyGoals.Illustration.NONE;
+        section(content, "ПОТРЕБЛЕНИЕ");
+        LinearLayout totals = column();
+        totals.setBackground(panel(PANEL));
+        content.addView(totals);
+        showCalories(totals, summary, goals, art);
+        divider(totals);
         LinearLayout macros = row();
+        macros.setPadding(dp(12), dp(10), dp(12), dp(10));
         String[] names = {"Белки", "Жиры", "Углеводы"};
         double[] values = {summary.protein, summary.fat, summary.carbs};
         for (int i = 0; i < names.length; i++) {
             LinearLayout stat = column();
-            stat.addView(label(names[i], 13, PALE, false));
+            stat.addView(label(names[i], 13, MUTED, false));
             stat.addView(label(number(values[i]) + " г", 17, WHITE, true));
             weight(macros, stat, i == 2 ? 0 : 4);
         }
         totals.addView(macros);
         space(content, 10);
-        LinearLayout balance = card(content, PALE);
-        balance.addView(label("Баланс калорий", 15, GREEN, true));
-        double expense = Double.parseDouble(prefs.getString("expense", "0"));
+        LinearLayout balance = card(content, PANEL);
+        balance.addView(label("Баланс калорий", 15, PINK_TEXT, true));
+        double expense = goals.expense;
         if (expense <= 0) {
             balance.addView(label("Укажите суточный расход в профиле.", 15, INK, false));
         } else if (summary.loggedDays == 0) {
@@ -311,6 +353,70 @@ public final class MainActivity extends Activity {
             balance.addView(label(value, 23, INK, true));
             balance.addView(label("Расход " + number(expense) + " ккал/день  ×  " + summary.loggedDays
                     + (period == 0 ? "" : " · учтены дни с записями"), 14, MUTED, false));
+        }
+    }
+
+    private DailyGoals goals() {
+        return new DailyGoals(setting("expense"), setting("goal_deficit"),
+                setting("goal_calories"), setting("goal_protein"));
+    }
+
+    private double setting(String key) {
+        return Double.parseDouble(prefs.getString(key, "0"));
+    }
+
+    private void divider(LinearLayout parent) {
+        View line = new View(this);
+        line.setBackgroundColor(BORDER);
+        parent.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
+    }
+
+    private void section(LinearLayout parent, String name) {
+        LinearLayout strip = row();
+        View accent = new View(this);
+        accent.setBackgroundColor(ACCENT);
+        strip.addView(accent, new LinearLayout.LayoutParams(dp(3), dp(18)));
+        TextView heading = label(name, 16, INK, true);
+        heading.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+        heading.setPadding(dp(8), dp(6), 0, dp(6));
+        strip.addView(heading);
+        parent.addView(strip);
+    }
+
+    private void showCalories(LinearLayout totals, Diary.Summary summary, DailyGoals goals,
+            DailyGoals.Illustration art) {
+        FrameLayout hero = new FrameLayout(this);
+        totals.addView(hero, new LinearLayout.LayoutParams(-1, -2));
+        boolean illustrated = art != DailyGoals.Illustration.NONE;
+        if (illustrated) {
+            boolean surplus = art == DailyGoals.Illustration.SURPLUS;
+            ImageView image = new ImageView(this);
+            image.setImageResource(surplus ? R.drawable.surplus_illustration : R.drawable.evening_illustration);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            image.setImageAlpha(195);
+            image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            hero.addView(image, new FrameLayout.LayoutParams(dp(surplus ? 120 : 150), -1,
+                    Gravity.END | Gravity.CENTER_VERTICAL));
+        }
+
+        LinearLayout reading = column();
+        reading.setGravity(Gravity.CENTER_VERTICAL);
+        reading.setMinimumHeight(dp(illustrated ? 198 : 75));
+        reading.setPadding(dp(12), dp(10), dp(12), dp(10));
+        FrameLayout.LayoutParams readingLayout = new FrameLayout.LayoutParams(-1, -2);
+        if (illustrated) readingLayout.setMarginEnd(dp(art == DailyGoals.Illustration.SURPLUS ? 111 : 139));
+        hero.addView(reading, readingLayout);
+        reading.addView(label(number(summary.calories) + " ккал", 30, WHITE, true));
+        if (period == 0) {
+            double norm = goals.calories > 0 ? goals.calories : goals.expense;
+            if (norm > 0) {
+                space(reading, 4);
+                reading.addView(label("Норма " + number(norm) + " ккал", 14, MUTED, false));
+            }
+        }
+        if (art == DailyGoals.Illustration.EVENING) {
+            space(reading, 5);
+            reading.addView(label("Цель выполнена", 14, PINK_TEXT, true));
         }
     }
 
@@ -370,12 +476,18 @@ public final class MainActivity extends Activity {
         EditText mass = field(form, "Масса тела, кг", prefs.getString("mass", ""), true);
         EditText height = field(form, "Рост, см", prefs.getString("height", ""), true);
         EditText expense = field(form, "Примерный суточный расход, ккал", prefs.getString("expense", ""), true);
+        section(form, "ДНЕВНЫЕ ЦЕЛИ");
+        EditText deficit = field(form, "Минимальный дефицит, ккал", prefs.getString("goal_deficit", ""), true);
+        EditText calories = field(form, "Предел калорий, ккал", prefs.getString("goal_calories", ""), true);
+        EditText protein = field(form, "Минимум белка, г", prefs.getString("goal_protein", ""), true);
+        form.addView(label("Если цель по дефициту пустая, засчитывается любой дефицит. Предел калорий и белок необязательны. Для вечерней картинки достаточно одной выполненной цели.", 14, MUTED, false));
+        space(form, 10);
         form.addView(label("Баланс — потребление минус расход. Для недель и месяцев учитываются дни с записями. Текущий расход применяется ко всем периодам.", 14, MUTED, false));
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Профиль").setView(formScroll(form))
                 .setNegativeButton("Отмена", null).setPositiveButton("Сохранить", null).show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            EditText[] fields = {mass, height, expense};
-            String[] keys = {"mass", "height", "expense"};
+            EditText[] fields = {mass, height, expense, deficit, calories, protein};
+            String[] keys = {"mass", "height", "expense", "goal_deficit", "goal_calories", "goal_protein"};
             SharedPreferences.Editor editor = prefs.edit();
             for (int i = 0; i < fields.length; i++) {
                 if (fields[i].length() == 0) {
@@ -387,6 +499,9 @@ public final class MainActivity extends Activity {
                 editor.putString(keys[i], inputNumber(value));
             }
             editor.apply();
+            if (!goals().achieved(Diary.summarize(entries, LocalDate.now(), 0))) {
+                prefs.edit().remove("evening_saved_on").apply();
+            }
             dialog.dismiss();
             showDiary();
         });
@@ -395,8 +510,8 @@ public final class MainActivity extends Activity {
     private void showEntry(Diary.Entry entry) {
         LinearLayout form = form();
         LocalDate[] date = {entry == null ? day : entry.date};
-        TextView dateButton = label(date[0].format(DATE), 15, GREEN, true);
-        styleAction(dateButton, PALE, () -> pickDate(date[0], picked -> {
+        TextView dateButton = label(date[0].format(DATE), 15, INK, true);
+        styleAction(dateButton, PANEL, () -> pickDate(date[0], picked -> {
             date[0] = picked;
             dateButton.setText(picked.format(DATE));
         }));
@@ -432,7 +547,7 @@ public final class MainActivity extends Activity {
             Diary.Entry updated = new Diary.Entry(date[0], title, kcal, p, f, c);
             if (entry == null) entries.add(0, updated);
             else entries.set(entries.indexOf(entry), updated);
-            saveEntries();
+            saveEntries(entry == null ? date[0] : null);
             day = date[0];
             dialog.dismiss();
             showDiary();
@@ -443,7 +558,7 @@ public final class MainActivity extends Activity {
                             .setMessage(entry.name).setNegativeButton("Отмена", null)
                             .setPositiveButton("Удалить", (confirm, which) -> {
                                 entries.remove(entry);
-                                saveEntries();
+                                saveEntries(null);
                                 dialog.dismiss();
                                 showDiary();
                             }).show());
